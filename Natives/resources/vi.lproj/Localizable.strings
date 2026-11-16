@@ -438,6 +438,7 @@
 "coco.memory.over_safe_warning" = "Bản cài này chưa có quyền tăng bộ nhớ nên mức an toàn là %d MB. Vượt mức này, iOS rất dễ tắt game khi đang tải hoặc vào thế giới. Bạn tự chịu rủi ro. Bật quyền tăng bộ nhớ bằng app GetMoreRam (github.com/hugeBlack/GetMoreRam) rồi cài lại từ SideStore thì không cần bật mục này.";
 "coco.memory.over_safe_enable" = "Bật (tự chịu rủi ro)";
 "coco.memory.mf_dynamic" = "Nạp model khi cần (tiết kiệm RAM): %@";
+"coco.memory.vm_error" = "iOS không cấp được một vùng nhớ liền cho Java, kể cả khi đã hạ xuống %d MB. Hãy tắt hẳn CocoLauncher (vuốt lên khỏi màn đa nhiệm) rồi mở lại, hoặc khởi động lại iPhone, rồi bấm CHƠI lại.";
 "coco.unlock.row" = "Mở khoá RAM (bật Increased Memory Limit)";
 "coco.unlock.title" = "Mở khoá RAM";
 "coco.unlock.message" = "Coco cần mở khoá RAM (đủ RAM cho gói Coco) mới chơi được. Đăng nhập ĐÚNG Apple ID đã dùng để cài CocoLauncher (SideStore). CocoLauncher bật quyền Increased Memory Limit cho app này trên tài khoản đó, rồi bạn làm mới/cài lại CocoLauncher trong SideStore. Mật khẩu chỉ gửi tới Apple, không lưu lại.\n\nDựa trên ý tưởng GetMoreRam (hugeBlack) và thư viện isideload (nab138, MIT).";

@@ -392,15 +392,12 @@
                     [self.tableView reloadData];
                 }
             },
+            // CocoLauncher 15/11 (owner: no RAM warnings): no warning alert on Auto RAM or on the RAM slider
             @{@"key": @"auto_ram",
                 @"hasDetail": @YES,
                 @"icon": @"slider.horizontal.3",
                 @"type": self.typeSwitch,
                 @"enableCondition": whenNotInGame,
-                @"warnCondition": ^BOOL(){
-                    return !isJailbroken;
-                },
-                @"warnKey": @"auto_ram_warn",
                 @"requestReload": @YES
             },
             @{@"key": @"allocated_memory",
@@ -413,18 +410,9 @@
                 @"enableCondition": ^BOOL(){
                     return !getPrefBool(@"java.auto_ram") && whenNotInGame();
                 },
-                // CocoLauncher: warn above what fits under the iOS process limit
-                @"warnCondition": ^BOOL(DBNumberedSlider *view){
-                    return view.value > CocoSafeMaxHeapMB();
-                },
-                @"warnKey": @"mem_warn",
                 @"detailText": ^NSString *(){
                     int value = (int)getPrefInt(@"java.allocated_memory");
-                    NSString *text = [NSString stringWithFormat:localize(@"coco.memory.selected", nil), value, value / 1024.0];
-                    if (value > CocoSafeMaxHeapMB()) {
-                        text = [text stringByAppendingFormat:@"\n%@", localize(@"coco.memory.too_high", nil)];
-                    }
-                    return text;
+                    return [NSString stringWithFormat:localize(@"coco.memory.selected", nil), value, value / 1024.0];
                 }
             }
         ], @[

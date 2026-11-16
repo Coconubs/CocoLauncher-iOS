@@ -33,6 +33,29 @@ BOOL validateVirtualMemorySpace(size_t size) {
     return YES;
 }
 
+// CocoLauncher: when iOS cannot reserve one contiguous block as large as the Java heap, the heap is
+// lowered by this step until it fits, but never below the floor.
+#define COCO_HEAP_FALLBACK_STEP_MB 256
+#define COCO_HEAP_FALLBACK_FLOOR_MB 1024
+
+// The requested heap if a contiguous block of that size can be reserved right now, otherwise the
+// first of request - 256, request - 512, ... (ending at 1024 MB) that can, or 0 if none fits.
+static int CocoFitHeapToVirtualMemory(int requestedMB) {
+    if (validateVirtualMemorySpace(requestedMB)) {
+        return requestedMB;
+    }
+    NSLog(@"[CocoLauncher] Could not reserve %d MB of contiguous virtual memory", requestedMB);
+    int candidate = requestedMB;
+    while (candidate > COCO_HEAP_FALLBACK_FLOOR_MB) {
+        candidate = MAX(candidate - COCO_HEAP_FALLBACK_STEP_MB, COCO_HEAP_FALLBACK_FLOOR_MB);
+        if (validateVirtualMemorySpace(candidate)) {
+            return candidate;
+        }
+        NSLog(@"[CocoLauncher] Could not reserve %d MB of contiguous virtual memory", candidate);
+    }
+    return 0;
+}
+
 void init_loadDefaultEnv() {
     /* Define default env */
 
@@ -240,14 +263,24 @@ int launchJVM(NSString *username, id launchTarget, int width, int height, int mi
         allocmem = cappedmem;
     }
     NSLog(@"[JavaLauncher] Max RAM allocation is set to %d MB", allocmem);
-    if (!validateVirtualMemorySpace(allocmem)) {
+    // CocoLauncher (15/11, owner: no RAM warnings): iOS cannot always hand out one contiguous block as
+    // large as the heap, even with the increased memory limit (3840 MB failed on an iPhone that has it).
+    // Instead of stopping with "Insufficient contiguous virtual memory space", lower the heap 256 MB at a
+    // time (not below 1024 MB) until it fits. A RAM set by hand keeps the lower value for later launches.
+    int fittedmem = CocoFitHeapToVirtualMemory(allocmem);
+    if (fittedmem == 0) {
         UIKit_returnToSplitView();
-        if (getEntitlementValue(@"com.apple.developer.kernel.increased-memory-limit")) {
-            showDialog(localize(@"Error", nil), @"Insufficient contiguous virtual memory space. Lower memory allocation and try again.");
-        } else {
-            showDialog(localize(@"Error", nil), @"Insufficient contiguous virtual memory space. Increased Memory Limit entitlement is missing, please add it via GetMoreRam app.");
-        }
+        showDialog(localize(@"Error", nil), [NSString stringWithFormat:localize(@"coco.memory.vm_error", nil),
+            MIN(allocmem, COCO_HEAP_FALLBACK_FLOOR_MB)]);
         return 1;
+    }
+    if (fittedmem < allocmem) {
+        NSLog(@"[CocoLauncher] Not enough contiguous virtual memory for a %d MB Java heap, using %d MB", allocmem, fittedmem);
+        if (!getPrefBool(@"java.auto_ram")) {
+            setPrefObject(@"java.allocated_memory", @(fittedmem));
+        }
+        allocmem = fittedmem;
+        NSLog(@"[JavaLauncher] Max RAM allocation is set to %d MB", allocmem);
     }
 
     // Setup options.txt

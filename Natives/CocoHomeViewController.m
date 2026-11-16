@@ -777,7 +777,8 @@ static NSTimeInterval const CocoHeroSeconds = 9;
     [super viewDidAppear:animated];
     // CocoLauncher: a heap saved above what iOS allows this install (no increased memory
     // limit entitlement) gets the app killed while the game loads, so lower it first.
-    int heapLoweredFrom = CocoClampSavedHeap();
+    // 15/11 (owner: no RAM warnings): no sheet about it any more, CocoClampSavedHeap only logs it.
+    CocoClampSavedHeap();
     [self refreshMeta];
     [self startPing];
     if (!self.didAppearOnce) {
@@ -786,9 +787,6 @@ static NSTimeInterval const CocoHeroSeconds = 9;
         [self runPreviewHooks];
         [self checkForAppUpdate];
         [self offerMemoryUnlockIfNeeded];
-    }
-    if (heapLoweredFrom > 0) {
-        [self showHeapLoweredFrom:heapLoweredFrom];
     }
 }
 
@@ -886,19 +884,6 @@ static NSTimeInterval const CocoHeroSeconds = 9;
         [UIApplication.sharedApplication openURL:[NSURL URLWithString:COCO_IOS_DOWNLOAD_PAGE] options:@{} completionHandler:nil];
     }];
     [sheet addSecondary:localize(@"coco.update.later", nil) action:nil];
-    [self presentViewController:sheet animated:YES completion:nil];
-}
-
-- (void)showHeapLoweredFrom:(int)oldMB {
-    if (self.presentedViewController) {
-        return;
-    }
-    int limit = CocoProcessMemoryLimitMB();
-    NSString *limitText = limit > 0 ? [NSString stringWithFormat:@"%.1f GB", limit / 1024.0] : @"?";
-    NSString *message = [NSString stringWithFormat:localize(@"coco.memory.lowered", nil),
-        limitText, oldMB, (int)getPrefInt(@"java.allocated_memory")];
-    CocoSheetViewController *sheet = [CocoSheetViewController sheetWithTitle:localize(@"coco.memory.lowered.title", nil) message:message];
-    [sheet addSecondary:localize(@"OK", nil) action:nil];
     [self presentViewController:sheet animated:YES completion:nil];
 }
 
@@ -1155,12 +1140,9 @@ static NSTimeInterval const CocoHeroSeconds = 9;
     [self.view endEditing:YES];
     [NSUserDefaults.standardUserDefaults setObject:name forKey:@"CocoPlayerName"];
 
-    // The Coco pack needs at least 3.5 GB of Java heap (3.8-4 GB to play smoothly)
-    int heap = (int)getPrefInt(@"java.allocated_memory");
-    if (heap < COCO_MIN_PLAY_HEAP_MB) {
-        [self presentLowMemorySheet:heap];
-        return;
-    }
+    // 15/11 (owner: no RAM warnings): CHƠI is no longer refused below the pack's minimum heap
+    // (COCO_MIN_PLAY_HEAP_MB). The heap may have been lowered on purpose when iOS could not reserve
+    // a larger contiguous block (JavaLauncher.m), and that must not lock the player out.
 
     if (![self selectCocoProfile]) {
         [self showError:localize(@"coco.home.error.profile", nil)];
@@ -1182,29 +1164,6 @@ static NSTimeInterval const CocoHeroSeconds = 9;
     // selected account is never swapped for another one.
     NSLog(@"[CocoHome] Play: %@", [CocoLaunchContext contextForAccountData:account.authData].logDescription);
     [self prepareAndDownload];
-}
-
-- (void)presentLowMemorySheet:(int)heap {
-    BOOL locked = CocoLacksMemoryEntitlement();
-    NSString *message = [NSString stringWithFormat:localize(locked ? @"coco.ram.min.message_locked" : @"coco.ram.min.message", nil),
-        heap, COCO_MIN_PLAY_HEAP_MB, COCO_SMOOTH_HEAP_MB, CocoSafeMaxHeapMB()];
-    CocoSheetViewController *sheet = [CocoSheetViewController sheetWithTitle:localize(@"coco.ram.min.title", nil) message:message];
-    __weak CocoHomeViewController *weakSelf = self;
-    if (locked) {
-        [sheet addPrimary:localize(@"coco.ram.min.unlock", nil) action:^{
-            CocoHomeViewController *strongSelf = weakSelf;
-            if (strongSelf) CocoPresentMemoryUnlock(strongSelf);
-        }];
-        [sheet addSecondary:localize(@"coco.ram.min.settings", nil) action:^{
-            [weakSelf openSettings];
-        }];
-    } else {
-        [sheet addPrimary:localize(@"coco.ram.min.settings", nil) action:^{
-            [weakSelf openSettings];
-        }];
-    }
-    [sheet addSecondary:localize(@"coco.home.first.later", nil) action:nil];
-    [self presentViewController:sheet animated:YES completion:nil];
 }
 
 - (void)presentFirstDownloadForName:(NSString *)name {

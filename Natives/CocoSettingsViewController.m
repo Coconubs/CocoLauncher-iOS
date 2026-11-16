@@ -460,15 +460,9 @@ static NSArray<NSString *> *CocoRendererKeys(void) {
     NSString *note = limit > 0
         ? [NSString stringWithFormat:localize(@"coco.settings.ram_note", nil), CocoDeviceMemoryMB() / 1024.0, limitText, CocoRecommendedHeapMB()]
         : [NSString stringWithFormat:localize(@"coco.settings.ram_note_nolimit", nil), CocoDeviceMemoryMB() / 1024.0, CocoRecommendedHeapMB()];
-    BOOL tooHigh = ram > CocoSafeMaxHeapMB();
-    if (tooHigh) {
-        note = [note stringByAppendingFormat:@"\n%@", localize(@"coco.memory.too_high", nil)];
-    } else if (CocoHeapCappedToSafeMax()) {
-        note = [note stringByAppendingFormat:@"\n%@",
-            [NSString stringWithFormat:localize(@"coco.memory.capped", nil), CocoMaxSelectableHeapMB()]];
-    }
+    // 15/11 (owner: no RAM warnings): no "above the safe value" / "capped" lines, no red text
     self.ramNote.text = note;
-    self.ramNote.textColor = tooHigh ? COCO_RED : COCO_DIM;
+    self.ramNote.textColor = COCO_DIM;
 
     BOOL entitled = CocoHasIncreasedMemoryLimit();
     self.ramEntitlement.text = localize(entitled ? @"coco.settings.ram_entitlement_on" : @"coco.settings.ram_entitlement_off", nil);
@@ -554,21 +548,14 @@ static NSArray<NSString *> *CocoRendererKeys(void) {
 }
 
 - (void)overSafeTapped {
-    __weak CocoSettingsViewController *weakSelf = self;
+    // 15/11 (owner: no RAM warnings): the switch flips right away, without the warning sheet
     if (getPrefBool(@"java.coco_allow_over_safe")) {
         setPrefBool(@"java.coco_allow_over_safe", NO);
         CocoClampSavedHeap();
-        [self refreshValues];
-        return;
-    }
-    CocoSheetViewController *sheet = [CocoSheetViewController sheetWithTitle:localize(@"coco.memory.over_safe_title", nil)
-        message:[NSString stringWithFormat:localize(@"coco.memory.over_safe_warning", nil), CocoSafeMaxHeapMB()]];
-    [sheet addPrimary:localize(@"coco.memory.over_safe_enable", nil) action:^{
+    } else {
         setPrefBool(@"java.coco_allow_over_safe", YES);
-        [weakSelf refreshValues];
-    }];
-    [sheet addSecondary:localize(@"coco.mg.cancel", nil) action:nil];
-    [self presentViewController:sheet animated:YES completion:nil];
+    }
+    [self refreshValues];
 }
 
 - (void)memoryUnlockTapped {
