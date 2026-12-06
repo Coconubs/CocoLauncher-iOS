@@ -67,9 +67,11 @@ void CocoReloadRootViewController(void) {
 @property(nonatomic) UILabel *eyebrowLabel;
 @property(nonatomic) UILabel *titleLabel;
 @property(nonatomic) UILabel *subtitleLabel;
-// Background slideshow like the Windows launcher: hero-0..4, 9 s each, cross-fade with a slow zoom
+// Background slideshow like the Windows launcher: wallpaper, then hero-0..4, 9 s each, cross-fade with a slow zoom
 @property(nonatomic) UIImageView *heroFront;
 @property(nonatomic) UIImageView *heroBack;
+@property(nonatomic) CocoGradientView *heroShade;
+@property(nonatomic) BOOL heroShownPortrait;
 @property(nonatomic) UIStackView *heroDots;
 @property(nonatomic) NSArray<NSDictionary *> *heroEvents;
 @property(nonatomic) NSInteger heroIndex;
@@ -189,11 +191,46 @@ void CocoReloadRootViewController(void) {
     ]];
 }
 
-static NSInteger const CocoHeroCount = 5;
+// 6/12 (owner: "bản iOS / Android có ảnh nền Launcher như vậy không?"), same as the Windows launcher of 6/12: picture 0 is
+// the final wallpaper (Zacian + Zamazenta, cocoui/wallpaper.jpg = the 1920x1560 launcher picture), always shown first and
+// without event text; pictures 1..5 are hero-0..4 with the events of hero_events.json (unchanged, also read from the site).
+static NSInteger const CocoHeroCount = 6;
 static NSTimeInterval const CocoHeroSeconds = 9;
+// Left shade over the wallpaper (1 = as over the event pictures): lighter so Zacian on the left stays visible
+static CGFloat const CocoWallpaperShade = 0.45;
 
+- (BOOL)heroPortrait {
+    CGSize size = self.view.bounds.size;
+    return size.height > size.width;
+}
+
+// Portrait: wallpaper-doc.jpg, made from the same picture (blurred copy filling the screen, the 16:9 picture whole in the
+// middle right of the rail), so both Pokémon stay visible and nothing is empty. Landscape: wallpaper.jpg.
 - (UIImage *)heroPicture:(NSInteger)index {
-    return CocoPicture([NSString stringWithFormat:@"hero-%ld", (long)index]) ?: CocoPicture(@"hero");
+    if (index == 0) {
+        UIImage *portrait = [self heroPortrait] ? CocoPicture(@"wallpaper-doc") : nil;
+        return portrait ?: CocoPicture(@"wallpaper") ?: CocoPicture(@"hero");
+    }
+    return CocoPicture([NSString stringWithFormat:@"hero-%ld", (long)(index - 1)]) ?: CocoPicture(@"hero");
+}
+
+// Event of a slideshow picture (picture 0, the wallpaper, has none: its text is hidden)
+- (NSDictionary *)heroEventAt:(NSInteger)index {
+    if (self.heroEvents.count == 0) {
+        return @{};
+    }
+    return self.heroEvents[(NSUInteger)MAX(index - 1, 0) % self.heroEvents.count];
+}
+
+// After a rotation the wallpaper switches between its portrait and landscape picture (viewDidLayoutSubviews runs often:
+// only when the orientation really changed)
+- (void)updateHeroForOrientation {
+    BOOL portrait = [self heroPortrait];
+    if (self.heroIndex != 0 || portrait == self.heroShownPortrait) {
+        return;
+    }
+    self.heroShownPortrait = portrait;
+    self.heroFront.image = [self heroPicture:0];
 }
 
 - (void)buildBackground {
@@ -212,6 +249,7 @@ static NSTimeInterval const CocoHeroSeconds = 9;
     shade.colors = @[CocoColor(0xF007080F), CocoColor(0x9907080F), CocoColor(0x0007080F)];
     shade.locations = @[@0, @0.4, @1];
     [self pinToView:shade];
+    self.heroShade = shade;
 
     CocoGradientView *shadeBottom = [[CocoGradientView alloc] initWithFrame:CGRectZero];
     shadeBottom.vertical = YES;
@@ -236,8 +274,8 @@ static NSTimeInterval const CocoHeroSeconds = 9;
     [self.view addSubview:dots];
     self.heroDots = dots;
 
-    // Random first picture each time, as on Windows
-    self.heroIndex = arc4random_uniform((uint32_t)CocoHeroCount);
+    // Always the wallpaper first, as on Windows since 6/12 (it used to be a random event picture)
+    self.heroIndex = 0;
     [self showHero:self.heroIndex animated:NO];
     __weak CocoHomeViewController *weakSelf = self;
     self.heroTimer = [NSTimer scheduledTimerWithTimeInterval:CocoHeroSeconds repeats:YES block:^(NSTimer *timer) {
@@ -253,6 +291,7 @@ static NSTimeInterval const CocoHeroSeconds = 9;
     UIImageView *incoming = self.heroBack;
     UIImageView *outgoing = self.heroFront;
     incoming.image = [self heroPicture:index];
+    self.heroShownPortrait = [self heroPortrait];
     [incoming.layer removeAllAnimations];
     incoming.transform = CGAffineTransformMakeScale(1.06, 1.06);
     // incoming just above outgoing, both under the shades and the content
@@ -274,7 +313,7 @@ static NSTimeInterval const CocoHeroSeconds = 9;
         dot.backgroundColor = i == (NSUInteger)index ? UIColor.whiteColor : CocoColor(0x40FFFFFF);
     }];
     if (self.heroEvents.count > 0) {
-        NSDictionary *event = self.heroEvents[index % self.heroEvents.count];
+        NSDictionary *event = [self heroEventAt:index];
         if (animated && self.heroStack) {
             [UIView transitionWithView:self.heroStack duration:0.6 options:UIViewAnimationOptionTransitionCrossDissolve
                 animations:^{ [self applyEvent:event]; } completion:nil];
@@ -282,6 +321,11 @@ static NSTimeInterval const CocoHeroSeconds = 9;
             [self applyEvent:event];
         }
     }
+    // The wallpaper has no event text, and less shade so the art shows (alpha: the keyboard code uses hidden)
+    [UIView animateWithDuration:(animated ? 0.6 : 0) animations:^{
+        self.heroStack.alpha = index == 0 ? 0 : 1;
+        self.heroShade.alpha = index == 0 ? CocoWallpaperShade : 1;
+    }];
 }
 
 - (UIControl *)railItem:(NSString *)icon title:(NSString *)title action:(SEL)action {
@@ -646,6 +690,7 @@ static NSTimeInterval const CocoHeroSeconds = 9;
 
 - (void)viewDidLayoutSubviews {
     [super viewDidLayoutSubviews];
+    [self updateHeroForOrientation];
     self.chipView.layer.cornerRadius = self.chipView.bounds.size.height / 2;
     BOOL narrow = self.contentStack.bounds.size.width < 430;
     if (!self.layoutModeSet || narrow != self.narrowLayout) {
@@ -695,7 +740,9 @@ static NSTimeInterval const CocoHeroSeconds = 9;
         events = data ? [self cleanEvents:[NSJSONSerialization JSONObjectWithData:data options:0 error:nil]] : nil;
     }
     self.heroEvents = events ?: @[@{}];
-    [self applyEvent:self.heroEvents[self.heroIndex % self.heroEvents.count]];
+    [self applyEvent:[self heroEventAt:self.heroIndex]];
+    // The slideshow starts before the text exists: picture 0 (wallpaper) shows no event text
+    self.heroStack.alpha = self.heroIndex == 0 ? 0 : 1;
 
     // The event texts can change without a new app version (site/hero_events.json)
     NSURLRequest *request = [NSURLRequest requestWithURL:[NSURL URLWithString:COCO_EVENTS_URL]
@@ -711,7 +758,7 @@ static NSTimeInterval const CocoHeroSeconds = 9;
             if (strongSelf == nil || fresh == nil) return;
             [NSUserDefaults.standardUserDefaults setObject:fresh forKey:@"CocoHeroEvents"];
             strongSelf.heroEvents = fresh;
-            [strongSelf applyEvent:fresh[strongSelf.heroIndex % fresh.count]];
+            [strongSelf applyEvent:[strongSelf heroEventAt:strongSelf.heroIndex]];
         });
     }] resume];
 }
